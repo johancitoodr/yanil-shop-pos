@@ -35,16 +35,31 @@ export default function Dashboard() {
       const weekStart = new Date(now.getTime() - 7 * 86400000).toISOString();
       const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
 
+      // Non-credit sales (direct income)
       const [todayRes, weekRes, monthRes, arRes, apRes, lowStockRes] = await Promise.all([
         supabase.from("sales").select("total").gte("created_at", todayStart).neq("payment_method", "credit").eq("status", "completed"),
         supabase.from("sales").select("total").gte("created_at", weekStart).neq("payment_method", "credit").eq("status", "completed"),
         supabase.from("sales").select("total").gte("created_at", monthStart).neq("payment_method", "credit").eq("status", "completed"),
         supabase.from("accounts_receivable").select("balance").neq("status", "paid"),
         supabase.from("accounts_payable").select("balance").neq("status", "paid"),
-        supabase.from("products").select("id").filter("stock_quantity", "lte", "min_stock" as any),
+        supabase.from("products").select("id, stock_quantity, min_stock").eq("is_active", true),
       ]);
 
-      const sum = (data: any[]) => data?.reduce((a, b) => a + Number(b.total || b.balance || 0), 0) || 0;
+      // Credit sales income = payments received on credit accounts (abonos)
+      const [todayCreditPayments, weekCreditPayments, monthCreditPayments] = await Promise.all([
+        supabase.from("customer_payments").select("amount").gte("created_at", todayStart),
+        supabase.from("customer_payments").select("amount").gte("created_at", weekStart),
+        supabase.from("customer_payments").select("amount").gte("created_at", monthStart),
+      ]);
+
+      const sum = (data: any[], field = "total") => data?.reduce((a, b) => a + Number(b[field] || 0), 0) || 0;
+      const sumBalance = (data: any[]) => data?.reduce((a, b) => a + Number(b.balance || 0), 0) || 0;
+      const sumAmount = (data: any[]) => data?.reduce((a, b) => a + Number(b.amount || 0), 0) || 0;
+
+      // Total income = direct sales + credit payments received
+      const todayTotal = sum(todayRes.data || []) + sumAmount(todayCreditPayments.data || []);
+      const weekTotal = sum(weekRes.data || []) + sumAmount(weekCreditPayments.data || []);
+      const monthTotal = sum(monthRes.data || []) + sumAmount(monthCreditPayments.data || []);
 
       // Top products - get sale_items with product names
       const { data: saleItems } = await supabase
@@ -64,20 +79,14 @@ export default function Dashboard() {
         .sort((a, b) => b.total - a.total)
         .slice(0, 10);
 
-      // Low stock count by comparing columns
-      const { data: lowStockProducts } = await supabase
-        .from("products")
-        .select("id, stock_quantity, min_stock")
-        .eq("is_active", true);
-
-      const lowStockCount = lowStockProducts?.filter(p => p.stock_quantity <= p.min_stock).length || 0;
+      const lowStockCount = (lowStockRes.data || []).filter((p: any) => p.stock_quantity <= p.min_stock).length;
 
       setStats({
-        todaySales: sum(todayRes.data || []),
-        weekSales: sum(weekRes.data || []),
-        monthSales: sum(monthRes.data || []),
-        totalReceivable: sum(arRes.data || []),
-        totalPayable: sum(apRes.data || []),
+        todaySales: todayTotal,
+        weekSales: weekTotal,
+        monthSales: monthTotal,
+        totalReceivable: sumBalance(arRes.data || []),
+        totalPayable: sumBalance(apRes.data || []),
         lowStockCount,
         topProducts,
       });

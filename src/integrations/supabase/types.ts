@@ -423,6 +423,7 @@ export type Database = {
         Row: {
           created_at: string
           customer_id: string | null
+          customer_name: string | null
           delivery_date: string | null
           id: string
           itbis_amount: number
@@ -438,6 +439,7 @@ export type Database = {
         Insert: {
           created_at?: string
           customer_id?: string | null
+          customer_name?: string | null
           delivery_date?: string | null
           id?: string
           itbis_amount?: number
@@ -453,6 +455,7 @@ export type Database = {
         Update: {
           created_at?: string
           customer_id?: string | null
+          customer_name?: string | null
           delivery_date?: string | null
           id?: string
           itbis_amount?: number

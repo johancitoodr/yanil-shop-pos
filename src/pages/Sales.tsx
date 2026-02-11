@@ -56,7 +56,8 @@ export default function Sales() {
   const [saleType, setSaleType] = useState<string>("immediate");
   const [deliveryDate, setDeliveryDate] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<string>("cash");
-  const [applyItbis, setApplyItbis] = useState(false);
+  const [applyItbis, setApplyItbis] = useState(true);
+  const [customerName, setCustomerName] = useState("");
   const [tab, setTab] = useState("new");
 
   useEffect(() => {
@@ -125,6 +126,7 @@ export default function Sales() {
 
     const saleData = {
       customer_id: customerId || null,
+      customer_name: customerName || null,
       user_id: user!.id,
       sale_type: saleType,
       delivery_date: saleType === "order" ? deliveryDate || null : null,
@@ -197,7 +199,8 @@ export default function Sales() {
     toast({ title: "¡Venta registrada exitosamente!" });
     setCart([]);
     setCustomerId("");
-    setApplyItbis(false);
+    setCustomerName("");
+    setApplyItbis(true);
     setPaymentMethod("cash");
     setSaleType("immediate");
 
@@ -279,9 +282,20 @@ export default function Sales() {
                 <div className="border-t pt-3 space-y-3">
                   <div>
                     <Label className="text-xs">Cliente</Label>
+                    <Input
+                      placeholder="Nombre del cliente"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      className="h-8"
+                      list="customer-suggestions"
+                    />
+                    <datalist id="customer-suggestions">
+                      {customers.map((c) => <option key={c.id} value={c.name} />)}
+                    </datalist>
                     <Select value={customerId} onValueChange={setCustomerId}>
-                      <SelectTrigger className="h-8"><SelectValue placeholder="Opcional" /></SelectTrigger>
+                      <SelectTrigger className="h-8 mt-1"><SelectValue placeholder="O seleccionar existente" /></SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="none">Ninguno</SelectItem>
                         {customers.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
@@ -352,7 +366,7 @@ export default function Sales() {
                   {sales.map((s) => (
                     <TableRow key={s.id}>
                       <TableCell className="text-sm">{new Date(s.created_at).toLocaleDateString("es-DO")}</TableCell>
-                      <TableCell>{(s.customers as any)?.name || "—"}</TableCell>
+                      <TableCell>{(s.customers as any)?.name || (s as any).customer_name || "—"}</TableCell>
                       <TableCell><Badge variant="outline">{s.sale_type === "immediate" ? "Inmediata" : "Pedido"}</Badge></TableCell>
                       <TableCell className="capitalize">{s.payment_method === "cash" ? "Efectivo" : s.payment_method === "card" ? "Tarjeta" : s.payment_method === "transfer" ? "Transferencia" : s.payment_method === "credit" ? "Crédito" : s.payment_method}</TableCell>
                       <TableCell className="text-right font-medium">{formatCurrency(s.total)}</TableCell>
