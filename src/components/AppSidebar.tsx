@@ -4,6 +4,7 @@ import {
   Package,
   Users,
   Truck,
+  CalendarClock,
   FileText,
   CreditCard,
   Wallet,
@@ -30,6 +31,7 @@ import { Button } from "@/components/ui/button";
 const mainItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "Ventas", url: "/ventas", icon: ShoppingCart },
+  { title: "Pedidos", url: "/pedidos", icon: CalendarClock },
   { title: "Inventario", url: "/inventario", icon: Package },
   { title: "Clientes", url: "/clientes", icon: Users },
   { title: "Facturas", url: "/facturas", icon: FileText },

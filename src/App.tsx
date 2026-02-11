@@ -9,6 +9,7 @@ import { AppLayout } from "@/components/AppLayout";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Sales from "./pages/Sales";
+import Orders from "./pages/Orders";
 import Inventory from "./pages/Inventory";
 import Customers from "./pages/Customers";
 import Suppliers from "./pages/Suppliers";
@@ -39,6 +40,7 @@ const App = () => (
             >
               <Route index element={<Dashboard />} />
               <Route path="ventas" element={<Sales />} />
+              <Route path="pedidos" element={<Orders />} />
               <Route path="inventario" element={<Inventory />} />
               <Route path="clientes" element={<Customers />} />
               <Route path="proveedores" element={<Suppliers />} />
