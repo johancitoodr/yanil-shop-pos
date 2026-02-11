@@ -58,6 +58,7 @@ export default function Sales() {
   const [paymentMethod, setPaymentMethod] = useState<string>("cash");
   const [applyItbis, setApplyItbis] = useState(true);
   const [customerName, setCustomerName] = useState("");
+  const [showCustomerName, setShowCustomerName] = useState(false);
   const [tab, setTab] = useState("new");
 
   useEffect(() => {
@@ -119,14 +120,14 @@ export default function Sales() {
       toast({ variant: "destructive", title: "Agrega productos al carrito" });
       return;
     }
-    if (paymentMethod === "credit" && !customerId) {
+    if (paymentMethod === "credit" && (!customerId || customerId === "general")) {
       toast({ variant: "destructive", title: "Selecciona un cliente para venta a crédito" });
       return;
     }
 
     const saleData = {
-      customer_id: customerId || null,
-      customer_name: customerName || null,
+      customer_id: customerId && customerId !== "general" ? customerId : null,
+      customer_name: customerName || (customerId === "general" || !customerId ? "General" : null),
       user_id: user!.id,
       sale_type: saleType,
       delivery_date: saleType === "order" ? deliveryDate || null : null,
@@ -200,6 +201,7 @@ export default function Sales() {
     setCart([]);
     setCustomerId("");
     setCustomerName("");
+    setShowCustomerName(false);
     setApplyItbis(true);
     setPaymentMethod("cash");
     setSaleType("immediate");
@@ -281,24 +283,31 @@ export default function Sales() {
 
                 <div className="border-t pt-3 space-y-3">
                   <div>
-                    <Label className="text-xs">Cliente</Label>
-                    <Input
-                      placeholder="Nombre del cliente"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      className="h-8"
-                      list="customer-suggestions"
-                    />
-                    <datalist id="customer-suggestions">
-                      {customers.map((c) => <option key={c.id} value={c.name} />)}
-                    </datalist>
+                    <div className="flex items-center justify-between mb-1">
+                      <Label className="text-xs">Cliente</Label>
+                      <button
+                        type="button"
+                        className="text-xs text-primary hover:underline"
+                        onClick={() => setShowCustomerName(!showCustomerName)}
+                      >
+                        {showCustomerName ? "Ocultar" : "Modificar"}
+                      </button>
+                    </div>
                     <Select value={customerId} onValueChange={setCustomerId}>
-                      <SelectTrigger className="h-8 mt-1"><SelectValue placeholder="O seleccionar existente" /></SelectTrigger>
+                      <SelectTrigger className="h-8"><SelectValue placeholder="General" /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="none">Ninguno</SelectItem>
+                        <SelectItem value="general">General</SelectItem>
                         {customers.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
+                    {showCustomerName && (
+                      <Input
+                        placeholder="Nombre del cliente"
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        className="h-8 mt-1"
+                      />
+                    )}
                   </div>
                   <div>
                     <Label className="text-xs">Tipo</Label>
