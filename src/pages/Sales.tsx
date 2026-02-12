@@ -10,8 +10,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Trash2, Search, ShoppingCart } from "lucide-react";
+import { Plus, Trash2, Search, ShoppingCart, Pencil } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import EditSaleDialog from "@/components/EditSaleDialog";
 
 interface Product {
   id: string;
@@ -34,12 +35,15 @@ interface Customer {
 interface Sale {
   id: string;
   customer_id: string | null;
+  customer_name: string | null;
   sale_type: string;
+  delivery_date: string | null;
   payment_method: string;
   subtotal: number;
   itbis_amount: number;
   total: number;
   status: string;
+  notes: string | null;
   created_at: string;
   customers?: { name: string } | null;
 }
@@ -60,6 +64,8 @@ export default function Sales() {
   const [customerName, setCustomerName] = useState("");
   const [showCustomerName, setShowCustomerName] = useState(false);
   const [tab, setTab] = useState("new");
+  const [editSale, setEditSale] = useState<Sale | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -368,9 +374,10 @@ export default function Sales() {
                     <TableHead>Tipo</TableHead>
                     <TableHead>Pago</TableHead>
                     <TableHead className="text-right">Total</TableHead>
-                    <TableHead>Estado</TableHead>
-                  </TableRow>
-                </TableHeader>
+                     <TableHead>Estado</TableHead>
+                     <TableHead></TableHead>
+                   </TableRow>
+                 </TableHeader>
                 <TableBody>
                   {sales.map((s) => (
                     <TableRow key={s.id}>
@@ -380,9 +387,14 @@ export default function Sales() {
                       <TableCell className="capitalize">{s.payment_method === "cash" ? "Efectivo" : s.payment_method === "card" ? "Tarjeta" : s.payment_method === "transfer" ? "Transferencia" : s.payment_method === "credit" ? "Crédito" : s.payment_method}</TableCell>
                       <TableCell className="text-right font-medium">{formatCurrency(s.total)}</TableCell>
                       <TableCell>
-                        <Badge variant={s.status === "completed" ? "default" : s.status === "pending" ? "secondary" : "destructive"}>
+                         <Badge variant={s.status === "completed" ? "default" : s.status === "pending" ? "secondary" : "destructive"}>
                           {s.status === "completed" ? "Completada" : s.status === "pending" ? "Pendiente" : "Cancelada"}
                         </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => { setEditSale(s); setEditOpen(true); }}>
+                          <Pencil className="h-3 w-3" />
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -392,6 +404,17 @@ export default function Sales() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <EditSaleDialog
+        sale={editSale}
+        customers={customers}
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        onSaved={async () => {
+          const res = await supabase.from("sales").select("*, customers(name)").order("created_at", { ascending: false }).limit(50);
+          setSales((res.data as Sale[]) || []);
+        }}
+      />
     </div>
   );
 }
