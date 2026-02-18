@@ -3,8 +3,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CalendarClock, CalendarCheck, AlertTriangle, Calendar } from "lucide-react";
+import { CalendarClock, CalendarCheck, AlertTriangle, XCircle, CheckCircle } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
 interface Order {
   id: string;
@@ -21,18 +23,53 @@ interface Order {
 
 export default function Orders() {
   const [orders, setOrders] = useState<Order[]>([]);
+  const { toast } = useToast();
 
-  useEffect(() => {
-    const fetchOrders = async () => {
-      const { data } = await supabase
-        .from("sales")
-        .select("*, customers(name)")
-        .eq("sale_type", "order")
-        .order("delivery_date", { ascending: true });
-      setOrders((data as Order[]) || []);
-    };
+  const fetchOrders = async () => {
+    const { data } = await supabase
+      .from("sales")
+      .select("*, customers(name)")
+      .eq("sale_type", "order")
+      .order("delivery_date", { ascending: true });
+    setOrders((data as Order[]) || []);
+  };
+
+  useEffect(() => { fetchOrders(); }, []);
+
+  const handleCancel = async (order: Order) => {
+    // Restore stock
+    const { data: saleItems } = await supabase
+      .from("sale_items")
+      .select("product_id, quantity")
+      .eq("sale_id", order.id);
+
+    if (saleItems) {
+      for (const item of saleItems) {
+        const { data: product } = await supabase
+          .from("products")
+          .select("stock_quantity")
+          .eq("id", item.product_id)
+          .single();
+        if (product) {
+          await supabase.from("products").update({ stock_quantity: product.stock_quantity + item.quantity }).eq("id", item.product_id);
+          await supabase.from("inventory_movements").insert({
+            product_id: item.product_id, movement_type: "in", quantity: item.quantity,
+            reason: "Cancelación de pedido", reference_id: order.id,
+          });
+        }
+      }
+    }
+
+    await supabase.from("sales").update({ status: "cancelled" }).eq("id", order.id);
+    toast({ title: "Pedido cancelado y stock devuelto" });
     fetchOrders();
-  }, []);
+  };
+
+  const handleComplete = async (orderId: string) => {
+    await supabase.from("sales").update({ status: "completed" }).eq("id", orderId);
+    toast({ title: "Pedido completado" });
+    fetchOrders();
+  };
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -63,12 +100,13 @@ export default function Orders() {
           <TableHead>Pago</TableHead>
           <TableHead className="text-right">Total</TableHead>
           <TableHead>Estado</TableHead>
+          <TableHead></TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {items.length === 0 ? (
           <TableRow>
-            <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+            <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
               No hay pedidos en esta categoría
             </TableCell>
           </TableRow>
@@ -85,6 +123,18 @@ export default function Orders() {
                 <Badge variant={o.status === "completed" ? "default" : o.status === "pending" ? "secondary" : "destructive"}>
                   {o.status === "completed" ? "Completado" : o.status === "pending" ? "Pendiente" : "Cancelado"}
                 </Badge>
+              </TableCell>
+              <TableCell>
+                {o.status === "pending" && (
+                  <div className="flex gap-1">
+                    <Button size="icon" variant="ghost" className="h-7 w-7" title="Completar" onClick={() => handleComplete(o.id)}>
+                      <CheckCircle className="h-4 w-4 text-primary" />
+                    </Button>
+                    <Button size="icon" variant="ghost" className="h-7 w-7" title="Cancelar" onClick={() => handleCancel(o)}>
+                      <XCircle className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </div>
+                )}
               </TableCell>
             </TableRow>
           ))
