@@ -77,6 +77,42 @@ export default function EditSaleDialog({ sale, customers, open, onOpenChange, on
     if (!sale) return;
     setSaving(true);
 
+    const isCancelling = status === "cancelled" && sale.status !== "cancelled";
+
+    // If cancelling, restore stock first
+    if (isCancelling) {
+      const { data: saleItems } = await supabase
+        .from("sale_items")
+        .select("product_id, quantity")
+        .eq("sale_id", sale.id);
+
+      if (saleItems && saleItems.length > 0) {
+        for (const item of saleItems) {
+          // Get current stock
+          const { data: product } = await supabase
+            .from("products")
+            .select("stock_quantity")
+            .eq("id", item.product_id)
+            .single();
+
+          if (product) {
+            await supabase
+              .from("products")
+              .update({ stock_quantity: product.stock_quantity + item.quantity })
+              .eq("id", item.product_id);
+
+            await supabase.from("inventory_movements").insert({
+              product_id: item.product_id,
+              movement_type: "in",
+              quantity: item.quantity,
+              reason: "Cancelación de venta",
+              reference_id: sale.id,
+            });
+          }
+        }
+      }
+    }
+
     const updateData: Record<string, unknown> = {
       status,
       payment_method: paymentMethod,
@@ -101,7 +137,7 @@ export default function EditSaleDialog({ sale, customers, open, onOpenChange, on
       return;
     }
 
-    toast({ title: "Venta actualizada" });
+    toast({ title: isCancelling ? "Venta cancelada y stock devuelto" : "Venta actualizada" });
     handleOpenChange(false);
     onSaved();
   };
