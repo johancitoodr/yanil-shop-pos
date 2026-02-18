@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CalendarClock, CalendarCheck, AlertTriangle, XCircle, CheckCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 interface Order {
   id: string;
@@ -23,6 +24,7 @@ interface Order {
 
 export default function Orders() {
   const [orders, setOrders] = useState<Order[]>([]);
+  const [cancelOrder, setCancelOrder] = useState<Order | null>(null);
   const { toast } = useToast();
 
   const fetchOrders = async () => {
@@ -130,7 +132,7 @@ export default function Orders() {
                     <Button size="icon" variant="ghost" className="h-7 w-7" title="Completar" onClick={() => handleComplete(o.id)}>
                       <CheckCircle className="h-4 w-4 text-primary" />
                     </Button>
-                    <Button size="icon" variant="ghost" className="h-7 w-7" title="Cancelar" onClick={() => handleCancel(o)}>
+                    <Button size="icon" variant="ghost" className="h-7 w-7" title="Cancelar" onClick={() => setCancelOrder(o)}>
                       <XCircle className="h-4 w-4 text-destructive" />
                     </Button>
                   </div>
@@ -183,6 +185,23 @@ export default function Orders() {
         <TabsContent value="overdue"><Card><CardContent className="p-0">{renderTable(overdueOrders)}</CardContent></Card></TabsContent>
         <TabsContent value="all"><Card><CardContent className="p-0">{renderTable(allPending)}</CardContent></Card></TabsContent>
       </Tabs>
+
+      <AlertDialog open={!!cancelOrder} onOpenChange={(open) => !open && setCancelOrder(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Cancelar este pedido?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta acción cancelará el pedido de {cancelOrder ? getCustomerName(cancelOrder) : ""} por {cancelOrder ? formatCurrency(cancelOrder.total) : ""} y devolverá el stock al inventario. No se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>No, mantener</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { if (cancelOrder) handleCancel(cancelOrder); setCancelOrder(null); }}>
+              Sí, cancelar pedido
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
