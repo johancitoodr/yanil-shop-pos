@@ -66,6 +66,7 @@ export default function Sales() {
   const [tab, setTab] = useState("new");
   const [editSale, setEditSale] = useState<Sale | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [discount, setDiscount] = useState("");
 
   useEffect(() => {
     const fetchData = async () => {
@@ -115,8 +116,10 @@ export default function Sales() {
   };
 
   const subtotal = cart.reduce((sum, c) => sum + c.product.sale_price * c.quantity, 0);
-  const itbisAmount = applyItbis ? subtotal * 0.16 : 0;
-  const total = subtotal + itbisAmount;
+  const discountAmount = Number(discount) || 0;
+  const discountedSubtotal = Math.max(0, subtotal - discountAmount);
+  const itbisAmount = applyItbis ? discountedSubtotal * 0.16 : 0;
+  const total = discountedSubtotal + itbisAmount;
 
   const formatCurrency = (val: number) =>
     new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP" }).format(val);
@@ -211,6 +214,7 @@ export default function Sales() {
     setApplyItbis(true);
     setPaymentMethod("cash");
     setSaleType("immediate");
+    setDiscount("");
 
     // Refresh data
     const [prodRes, salesRes] = await Promise.all([
@@ -347,10 +351,22 @@ export default function Sales() {
                     <Label className="text-xs">ITBIS (16%)</Label>
                     <Switch checked={applyItbis} onCheckedChange={setApplyItbis} />
                   </div>
+                  <div>
+                    <Label className="text-xs">Descuento (RD$)</Label>
+                    <Input
+                      type="number"
+                      placeholder="0.00"
+                      value={discount}
+                      onChange={(e) => setDiscount(e.target.value)}
+                      className="h-8"
+                      min={0}
+                    />
+                  </div>
                 </div>
 
                 <div className="border-t pt-3 space-y-1">
                   <div className="flex justify-between text-sm"><span>Subtotal</span><span>{formatCurrency(subtotal)}</span></div>
+                  {discountAmount > 0 && <div className="flex justify-between text-sm text-destructive"><span>Descuento</span><span>-{formatCurrency(discountAmount)}</span></div>}
                   {applyItbis && <div className="flex justify-between text-sm text-muted-foreground"><span>ITBIS (16%)</span><span>{formatCurrency(itbisAmount)}</span></div>}
                   <div className="flex justify-between font-bold text-lg"><span>Total</span><span>{formatCurrency(total)}</span></div>
                 </div>
