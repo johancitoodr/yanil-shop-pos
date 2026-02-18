@@ -25,6 +25,7 @@ interface Order {
 export default function Orders() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [cancelOrder, setCancelOrder] = useState<Order | null>(null);
+  const [completeOrder, setCompleteOrder] = useState<Order | null>(null);
   const { toast } = useToast();
 
   const fetchOrders = async () => {
@@ -129,7 +130,7 @@ export default function Orders() {
               <TableCell>
                 {o.status === "pending" && (
                   <div className="flex gap-1">
-                    <Button size="icon" variant="ghost" className="h-7 w-7" title="Completar" onClick={() => handleComplete(o.id)}>
+                    <Button size="icon" variant="ghost" className="h-7 w-7" title="Completar" onClick={() => setCompleteOrder(o)}>
                       <CheckCircle className="h-4 w-4 text-primary" />
                     </Button>
                     <Button size="icon" variant="ghost" className="h-7 w-7" title="Cancelar" onClick={() => setCancelOrder(o)}>
@@ -198,6 +199,23 @@ export default function Orders() {
             <AlertDialogCancel>No, mantener</AlertDialogCancel>
             <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { if (cancelOrder) handleCancel(cancelOrder); setCancelOrder(null); }}>
               Sí, cancelar pedido
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!completeOrder} onOpenChange={(open) => !open && setCompleteOrder(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Completar este pedido?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se marcará como completado el pedido de {completeOrder ? getCustomerName(completeOrder) : ""} por {completeOrder ? formatCurrency(completeOrder.total) : ""}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { if (completeOrder) handleComplete(completeOrder.id); setCompleteOrder(null); }}>
+              Sí, completar
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
