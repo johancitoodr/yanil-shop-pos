@@ -9,13 +9,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Search, AlertTriangle } from "lucide-react";
+import { Plus, Search, AlertTriangle, Pencil } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface Product {
   id: string;
   name: string;
-  description: string;
+  description: string | null;
   code: string | null;
   category_id: string | null;
   purchase_price: number;
@@ -37,9 +37,15 @@ export default function Inventory() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
+  const [editProduct, setEditProduct] = useState<Product | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
   const [form, setForm] = useState({
     name: "", description: "", code: "", category_id: "", purchase_price: "",
     sale_price: "", stock_quantity: "", min_stock: "5",
+  });
+  const [editForm, setEditForm] = useState({
+    name: "", description: "", code: "", category_id: "", purchase_price: "",
+    sale_price: "", stock_quantity: "", min_stock: "",
   });
 
   const fetchData = async () => {
@@ -70,6 +76,43 @@ export default function Inventory() {
       toast({ title: "Producto creado" });
       setOpen(false);
       setForm({ name: "", description: "", code: "", category_id: "", purchase_price: "", sale_price: "", stock_quantity: "", min_stock: "5" });
+      fetchData();
+    }
+  };
+
+  const openEdit = (p: Product) => {
+    setEditProduct(p);
+    setEditForm({
+      name: p.name,
+      description: p.description || "",
+      code: p.code || "",
+      category_id: p.category_id || "",
+      purchase_price: String(p.purchase_price),
+      sale_price: String(p.sale_price),
+      stock_quantity: String(p.stock_quantity),
+      min_stock: String(p.min_stock),
+    });
+    setEditOpen(true);
+  };
+
+  const handleEdit = async () => {
+    if (!editProduct) return;
+    const { error } = await supabase.from("products").update({
+      name: editForm.name,
+      description: editForm.description || null,
+      code: editForm.code || null,
+      category_id: editForm.category_id || null,
+      purchase_price: Number(editForm.purchase_price),
+      sale_price: Number(editForm.sale_price),
+      stock_quantity: Number(editForm.stock_quantity),
+      min_stock: Number(editForm.min_stock),
+    }).eq("id", editProduct.id);
+    if (error) {
+      toast({ variant: "destructive", title: "Error", description: error.message });
+    } else {
+      toast({ title: "Producto actualizado" });
+      setEditOpen(false);
+      setEditProduct(null);
       fetchData();
     }
   };
@@ -145,6 +188,7 @@ export default function Inventory() {
                 <TableHead className="text-right">P. Venta</TableHead>
                 <TableHead className="text-right">Stock</TableHead>
                 <TableHead>Estado</TableHead>
+                {isAdmin && <TableHead className="w-10"></TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -165,15 +209,56 @@ export default function Inventory() {
                       <Badge variant="secondary">Disponible</Badge>
                     )}
                   </TableCell>
+                  {isAdmin && (
+                    <TableCell>
+                      <Button variant="ghost" size="icon" onClick={() => openEdit(p)}>
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
               {filtered.length === 0 && (
-                <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">No hay productos</TableCell></TableRow>
+                <TableRow><TableCell colSpan={isAdmin ? 8 : 7} className="text-center text-muted-foreground py-8">No hay productos</TableCell></TableRow>
               )}
             </TableBody>
           </Table>
         </CardContent>
       </Card>
+
+      {/* Edit Dialog */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Editar Producto</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>Nombre</Label><Input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} /></div>
+              <div><Label>Código</Label><Input value={editForm.code} onChange={(e) => setEditForm({ ...editForm, code: e.target.value })} /></div>
+            </div>
+            <div><Label>Descripción</Label><Input value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} /></div>
+            <div>
+              <Label>Categoría</Label>
+              <Select value={editForm.category_id} onValueChange={(v) => setEditForm({ ...editForm, category_id: v })}>
+                <SelectTrigger><SelectValue placeholder="Seleccionar" /></SelectTrigger>
+                <SelectContent>
+                  {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>Precio Compra</Label><Input type="number" value={editForm.purchase_price} onChange={(e) => setEditForm({ ...editForm, purchase_price: e.target.value })} /></div>
+              <div><Label>Precio Venta</Label><Input type="number" value={editForm.sale_price} onChange={(e) => setEditForm({ ...editForm, sale_price: e.target.value })} /></div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>Stock</Label><Input type="number" value={editForm.stock_quantity} onChange={(e) => setEditForm({ ...editForm, stock_quantity: e.target.value })} /></div>
+              <div><Label>Stock Mínimo</Label><Input type="number" value={editForm.min_stock} onChange={(e) => setEditForm({ ...editForm, min_stock: e.target.value })} /></div>
+            </div>
+            <Button onClick={handleEdit} className="w-full">Guardar Cambios</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
