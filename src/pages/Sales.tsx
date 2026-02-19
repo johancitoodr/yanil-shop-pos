@@ -87,32 +87,69 @@ export default function Sales() {
     (p.code && p.code.toLowerCase().includes(searchProd.toLowerCase()))
   );
 
-  const addToCart = (product: Product) => {
+  const addToCart = async (product: Product) => {
     const existing = cart.find((c) => c.product.id === product.id);
     if (existing) {
       if (existing.quantity >= product.stock_quantity) {
         toast({ variant: "destructive", title: "Sin stock suficiente" });
         return;
       }
-      setCart(cart.map((c) => c.product.id === product.id ? { ...c, quantity: c.quantity + 1 } : c));
+    }
+    if (product.stock_quantity < 1) {
+      toast({ variant: "destructive", title: "Sin stock suficiente" });
+      return;
+    }
+
+    // Decrease stock immediately in DB
+    const newStock = product.stock_quantity - 1;
+    await supabase.from("products").update({ stock_quantity: newStock }).eq("id", product.id);
+
+    // Update local product stock
+    setProducts((prev) =>
+      prev.map((p) => p.id === product.id ? { ...p, stock_quantity: newStock } : p).filter((p) => p.stock_quantity > 0)
+    );
+
+    const updatedProduct = { ...product, stock_quantity: newStock };
+    if (existing) {
+      setCart((prev) => prev.map((c) => c.product.id === product.id ? { ...c, quantity: c.quantity + 1, product: updatedProduct } : c));
     } else {
-      setCart([...cart, { product, quantity: 1 }]);
+      setCart((prev) => [...prev, { product: updatedProduct, quantity: 1 }]);
     }
   };
 
-  const removeFromCart = (productId: string) => {
-    setCart(cart.filter((c) => c.product.id !== productId));
+  const removeFromCart = async (productId: string) => {
+    const item = cart.find((c) => c.product.id === productId);
+    if (!item) return;
+    // Restore stock in DB
+    const restoredStock = item.product.stock_quantity + item.quantity;
+    await supabase.from("products").update({ stock_quantity: restoredStock }).eq("id", productId);
+    setProducts((prev) => {
+      const exists = prev.find((p) => p.id === productId);
+      if (exists) {
+        return prev.map((p) => p.id === productId ? { ...p, stock_quantity: restoredStock } : p);
+      }
+      return [...prev, { ...item.product, stock_quantity: restoredStock }].sort((a, b) => a.name.localeCompare(b.name));
+    });
+    setCart((prev) => prev.filter((c) => c.product.id !== productId));
   };
 
-  const updateQuantity = (productId: string, qty: number) => {
+  const updateQuantity = async (productId: string, qty: number) => {
     const item = cart.find((c) => c.product.id === productId);
     if (!item) return;
     if (qty < 1) return removeFromCart(productId);
-    if (qty > item.product.stock_quantity) {
+    const diff = qty - item.quantity;
+    const currentDbStock = item.product.stock_quantity;
+    if (diff > 0 && diff > currentDbStock) {
       toast({ variant: "destructive", title: "Stock insuficiente" });
       return;
     }
-    setCart(cart.map((c) => c.product.id === productId ? { ...c, quantity: qty } : c));
+    const newStock = currentDbStock - diff;
+    await supabase.from("products").update({ stock_quantity: newStock }).eq("id", productId);
+    const updatedProduct = { ...item.product, stock_quantity: newStock };
+    setProducts((prev) =>
+      prev.map((p) => p.id === productId ? { ...p, stock_quantity: newStock } : p).filter((p) => p.stock_quantity > 0)
+    );
+    setCart((prev) => prev.map((c) => c.product.id === productId ? { ...c, quantity: qty, product: updatedProduct } : c));
   };
 
   const subtotal = cart.reduce((sum, c) => sum + c.product.sale_price * c.quantity, 0);
@@ -169,12 +206,8 @@ export default function Sales() {
     }));
     await supabase.from("sale_items").insert(items);
 
-    // Update stock
+    // Record inventory movements (stock already decreased when added to cart)
     for (const c of cart) {
-      await supabase.from("products").update({
-        stock_quantity: c.product.stock_quantity - c.quantity,
-      }).eq("id", c.product.id);
-
       await supabase.from("inventory_movements").insert({
         product_id: c.product.id,
         movement_type: "out",
