@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -68,72 +68,10 @@ export default function Sales() {
   const [editOpen, setEditOpen] = useState(false);
   const [discount, setDiscount] = useState("");
 
-  // Restore stock on page close/navigation
-  const cartRef = useRef<CartItem[]>([]);
-  useEffect(() => {
-    cartRef.current = cart;
-  }, [cart]);
-
-  useEffect(() => {
-    const restoreStock = async () => {
-      const items = cartRef.current;
-      if (items.length === 0) return;
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-      for (const c of items) {
-        const url = `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/products?id=eq.${c.product.id}`;
-        const restoredStock = c.product.stock_quantity + c.quantity;
-        fetch(url, {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            "apikey": import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-            "Authorization": `Bearer ${token}`,
-            "Prefer": "return=minimal",
-          },
-          body: JSON.stringify({ stock_quantity: restoredStock }),
-          keepalive: true,
-        });
-      }
-    };
-
-    // Cache token for sync beforeunload
-    let cachedToken = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.access_token) cachedToken = session.access_token;
-    });
-
-    const handleBeforeUnload = () => {
-      const items = cartRef.current;
-      if (items.length === 0) return;
-      for (const c of items) {
-        const url = `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/products?id=eq.${c.product.id}`;
-        const restoredStock = c.product.stock_quantity + c.quantity;
-        fetch(url, {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            "apikey": import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-            "Authorization": `Bearer ${cachedToken}`,
-            "Prefer": "return=minimal",
-          },
-          body: JSON.stringify({ stock_quantity: restoredStock }),
-          keepalive: true,
-        });
-      }
-    };
-
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => {
-      window.removeEventListener("beforeunload", handleBeforeUnload);
-      handleBeforeUnload(); // Also restore on component unmount (React navigation)
-    };
-  }, []);
-
   useEffect(() => {
     const fetchData = async () => {
       const [prodRes, custRes, salesRes] = await Promise.all([
-        supabase.from("products").select("id, name, sale_price, stock_quantity, code").eq("is_active", true).gt("stock_quantity", 0).order("name"),
+        supabase.from("products").select("id, name, sale_price, stock_quantity, code").eq("is_active", true).order("name"),
         supabase.from("customers").select("id, name").order("name"),
         supabase.from("sales").select("*, customers(name)").order("created_at", { ascending: false }).limit(50),
       ]);
@@ -149,69 +87,41 @@ export default function Sales() {
     (p.code && p.code.toLowerCase().includes(searchProd.toLowerCase()))
   );
 
-  const addToCart = async (product: Product) => {
-    const existing = cart.find((c) => c.product.id === product.id);
-    if (existing) {
-      if (existing.quantity >= product.stock_quantity) {
-        toast({ variant: "destructive", title: "Sin stock suficiente" });
-        return;
-      }
-    }
-    if (product.stock_quantity < 1) {
+  // Calculate available stock considering what's already in cart
+  const getAvailableStock = (productId: string) => {
+    const product = products.find((p) => p.id === productId);
+    if (!product) return 0;
+    const inCart = cart.find((c) => c.product.id === productId);
+    return product.stock_quantity - (inCart?.quantity || 0);
+  };
+
+  const addToCart = (product: Product) => {
+    const available = getAvailableStock(product.id);
+    if (available < 1) {
       toast({ variant: "destructive", title: "Sin stock suficiente" });
       return;
     }
-
-    // Decrease stock immediately in DB
-    const newStock = product.stock_quantity - 1;
-    await supabase.from("products").update({ stock_quantity: newStock }).eq("id", product.id);
-
-    // Update local product stock
-    setProducts((prev) =>
-      prev.map((p) => p.id === product.id ? { ...p, stock_quantity: newStock } : p).filter((p) => p.stock_quantity > 0)
-    );
-
-    const updatedProduct = { ...product, stock_quantity: newStock };
+    const existing = cart.find((c) => c.product.id === product.id);
     if (existing) {
-      setCart((prev) => prev.map((c) => c.product.id === product.id ? { ...c, quantity: c.quantity + 1, product: updatedProduct } : c));
+      setCart((prev) => prev.map((c) => c.product.id === product.id ? { ...c, quantity: c.quantity + 1 } : c));
     } else {
-      setCart((prev) => [...prev, { product: updatedProduct, quantity: 1 }]);
+      setCart((prev) => [...prev, { product, quantity: 1 }]);
     }
   };
 
-  const removeFromCart = async (productId: string) => {
-    const item = cart.find((c) => c.product.id === productId);
-    if (!item) return;
-    // Restore stock in DB
-    const restoredStock = item.product.stock_quantity + item.quantity;
-    await supabase.from("products").update({ stock_quantity: restoredStock }).eq("id", productId);
-    setProducts((prev) => {
-      const exists = prev.find((p) => p.id === productId);
-      if (exists) {
-        return prev.map((p) => p.id === productId ? { ...p, stock_quantity: restoredStock } : p);
-      }
-      return [...prev, { ...item.product, stock_quantity: restoredStock }].sort((a, b) => a.name.localeCompare(b.name));
-    });
+  const removeFromCart = (productId: string) => {
     setCart((prev) => prev.filter((c) => c.product.id !== productId));
   };
 
-  const updateQuantity = async (productId: string, qty: number) => {
-    const item = cart.find((c) => c.product.id === productId);
-    if (!item) return;
+  const updateQuantity = (productId: string, qty: number) => {
     if (qty < 1) return removeFromCart(productId);
-    const diff = qty - item.quantity;
-    const currentDbStock = item.product.stock_quantity;
-    if (diff > 0 && diff > currentDbStock) {
+    const product = products.find((p) => p.id === productId);
+    if (!product) return;
+    if (qty > product.stock_quantity) {
       toast({ variant: "destructive", title: "Stock insuficiente" });
       return;
     }
-    const newStock = currentDbStock - diff;
-    await supabase.from("products").update({ stock_quantity: newStock }).eq("id", productId);
-    const updatedProduct = { ...item.product, stock_quantity: newStock };
-    setProducts((prev) =>
-      prev.map((p) => p.id === productId ? { ...p, stock_quantity: newStock } : p).filter((p) => p.stock_quantity > 0)
-    );
-    setCart((prev) => prev.map((c) => c.product.id === productId ? { ...c, quantity: qty, product: updatedProduct } : c));
+    setCart((prev) => prev.map((c) => c.product.id === productId ? { ...c, quantity: qty } : c));
   };
 
   const subtotal = cart.reduce((sum, c) => sum + c.product.sale_price * c.quantity, 0);
@@ -231,6 +141,19 @@ export default function Sales() {
     if (paymentMethod === "credit" && (!customerId || customerId === "general")) {
       toast({ variant: "destructive", title: "Selecciona un cliente para venta a crédito" });
       return;
+    }
+
+    // Validate stock from DB before proceeding
+    for (const c of cart) {
+      const { data: freshProduct } = await supabase
+        .from("products")
+        .select("stock_quantity")
+        .eq("id", c.product.id)
+        .single();
+      if (!freshProduct || freshProduct.stock_quantity < c.quantity) {
+        toast({ variant: "destructive", title: `Stock insuficiente para ${c.product.name}` });
+        return;
+      }
     }
 
     const saleData = {
@@ -268,8 +191,20 @@ export default function Sales() {
     }));
     await supabase.from("sale_items").insert(items);
 
-    // Record inventory movements (stock already decreased when added to cart)
+    // Update stock and record inventory movements
     for (const c of cart) {
+      // Fetch fresh stock again for accurate update
+      const { data: freshProduct } = await supabase
+        .from("products")
+        .select("stock_quantity")
+        .eq("id", c.product.id)
+        .single();
+      if (freshProduct) {
+        await supabase.from("products").update({
+          stock_quantity: freshProduct.stock_quantity - c.quantity,
+        }).eq("id", c.product.id);
+      }
+
       await supabase.from("inventory_movements").insert({
         product_id: c.product.id,
         movement_type: "out",
@@ -302,7 +237,6 @@ export default function Sales() {
     }
 
     toast({ title: "¡Venta registrada exitosamente!" });
-    cartRef.current = []; // Prevent stock restore on unmount
     setCart([]);
     setCustomerId("");
     setCustomerName("");
@@ -314,7 +248,7 @@ export default function Sales() {
 
     // Refresh data
     const [prodRes, salesRes] = await Promise.all([
-      supabase.from("products").select("id, name, sale_price, stock_quantity, code").eq("is_active", true).gt("stock_quantity", 0).order("name"),
+      supabase.from("products").select("id, name, sale_price, stock_quantity, code").eq("is_active", true).order("name"),
       supabase.from("sales").select("*, customers(name)").order("created_at", { ascending: false }).limit(50),
     ]);
     setProducts((prodRes.data as Product[]) || []);
@@ -345,12 +279,12 @@ export default function Sales() {
               <CardContent className="max-h-64 overflow-auto p-0">
                 <Table>
                   <TableBody>
-                    {filteredProducts.slice(0, 20).map((p) => (
+                    {filteredProducts.filter((p) => getAvailableStock(p.id) > 0).slice(0, 20).map((p) => (
                       <TableRow key={p.id} className="cursor-pointer hover:bg-accent" onClick={() => addToCart(p)}>
                         <TableCell className="font-medium">{p.name}</TableCell>
                         <TableCell className="text-muted-foreground text-xs">{p.code}</TableCell>
                         <TableCell className="text-right">{formatCurrency(p.sale_price)}</TableCell>
-                        <TableCell className="text-right text-xs text-muted-foreground">Stock: {p.stock_quantity}</TableCell>
+                        <TableCell className="text-right text-xs text-muted-foreground">Stock: {getAvailableStock(p.id)}</TableCell>
                         <TableCell className="text-right">
                           <Button size="sm" variant="ghost"><Plus className="h-4 w-4" /></Button>
                         </TableCell>
