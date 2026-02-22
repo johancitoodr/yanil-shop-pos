@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -67,6 +67,68 @@ export default function Sales() {
   const [editSale, setEditSale] = useState<Sale | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [discount, setDiscount] = useState("");
+
+  // Restore stock on page close/navigation
+  const cartRef = useRef<CartItem[]>([]);
+  useEffect(() => {
+    cartRef.current = cart;
+  }, [cart]);
+
+  useEffect(() => {
+    const restoreStock = async () => {
+      const items = cartRef.current;
+      if (items.length === 0) return;
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+      for (const c of items) {
+        const url = `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/products?id=eq.${c.product.id}`;
+        const restoredStock = c.product.stock_quantity + c.quantity;
+        fetch(url, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+            "Authorization": `Bearer ${token}`,
+            "Prefer": "return=minimal",
+          },
+          body: JSON.stringify({ stock_quantity: restoredStock }),
+          keepalive: true,
+        });
+      }
+    };
+
+    // Cache token for sync beforeunload
+    let cachedToken = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.access_token) cachedToken = session.access_token;
+    });
+
+    const handleBeforeUnload = () => {
+      const items = cartRef.current;
+      if (items.length === 0) return;
+      for (const c of items) {
+        const url = `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/products?id=eq.${c.product.id}`;
+        const restoredStock = c.product.stock_quantity + c.quantity;
+        fetch(url, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+            "Authorization": `Bearer ${cachedToken}`,
+            "Prefer": "return=minimal",
+          },
+          body: JSON.stringify({ stock_quantity: restoredStock }),
+          keepalive: true,
+        });
+      }
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      handleBeforeUnload(); // Also restore on component unmount (React navigation)
+    };
+  }, []);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -240,6 +302,7 @@ export default function Sales() {
     }
 
     toast({ title: "¡Venta registrada exitosamente!" });
+    cartRef.current = []; // Prevent stock restore on unmount
     setCart([]);
     setCustomerId("");
     setCustomerName("");
