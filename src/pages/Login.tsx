@@ -49,7 +49,7 @@ export default function Login() {
           <div>
             <CardTitle className="text-2xl font-bold">Yanil Shop</CardTitle>
             <CardDescription className="text-muted-foreground">
-              Sistema de Ventas de Dispositivos Móviles
+              Venta de detalles
             </CardDescription>
           </div>
         </CardHeader>
