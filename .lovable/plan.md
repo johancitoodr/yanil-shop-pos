@@ -1,5 +1,5 @@
 
-# Yanil Shop - Sistema de Ventas de Dispositivos Móviles 📱
+# Yanil Shop - Venta de detalles 📱
 
 **Tienda:** Yanil Shop  
 **Paleta de colores:** Tonos rosados como color primario, con fondo claro y acentos complementarios  
